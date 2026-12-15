@@ -122,8 +122,7 @@ export function PreviewModal(props: PreviewModalProps) {
           controls: true,
           controlsList: "nodownload",
           playsInline: true,
-          // 動画は開いた瞬間に読み込ませない（必要になったタイミングで取得）
-          preload: "none",
+          preload: "metadata",
         }}
         zoom={{
           maxZoomPixelRatio: 3,
