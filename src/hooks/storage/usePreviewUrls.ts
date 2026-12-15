@@ -39,11 +39,15 @@ function createSlide(item: StorageItem, previewUrl?: string, downloadUrl?: strin
   }
 
   if (isVideoFile(item.name)) {
+    // Keep the index while signing the URL, and mount the player with a source
+    // when it becomes available. A neighboring slide can resolve first.
+    if (!previewUrl) return { src: TRANSPARENT_PIXEL, download: false };
+
     return {
       type: "video" as const,
       width: 1280,
       height: 720,
-      sources: previewUrl ? [{ src: previewUrl, type: getVideoMimeType(item.name) }] : [],
+      sources: [{ src: previewUrl, type: getVideoMimeType(item.name) }],
       download: downloadUrl ? { url: downloadUrl, filename: item.name } : false,
     };
   }
