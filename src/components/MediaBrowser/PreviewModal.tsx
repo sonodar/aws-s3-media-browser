@@ -7,6 +7,7 @@ import "yet-another-react-lightbox/styles.css";
 import type { StorageItem } from "../../types/storage";
 import { useDeleteConfirm } from "../../hooks/ui";
 import { usePreviewUrls } from "../../hooks/storage";
+import { shareOrDownload } from "../../utils/shareOrDownload";
 import "./PreviewModal.css";
 
 /** Props for single-item mode (legacy) */
@@ -103,6 +104,13 @@ export function PreviewModal(props: PreviewModalProps) {
         slides={slides}
         index={currentIndex}
         plugins={[Download, Video, Zoom]}
+        download={{
+          download: ({ slide }) => {
+            if (typeof slide.download === "object") {
+              void shareOrDownload(slide.download);
+            }
+          },
+        }}
         on={{
           view: handleViewChange,
         }}
@@ -112,6 +120,7 @@ export function PreviewModal(props: PreviewModalProps) {
         video={{
           autoPlay: true,
           controls: true,
+          controlsList: "nodownload",
           playsInline: true,
           // 動画は開いた瞬間に読み込ませない（必要になったタイミングで取得）
           preload: "none",
