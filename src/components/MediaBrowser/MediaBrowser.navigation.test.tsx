@@ -22,6 +22,18 @@ vi.mock("@aws-amplify/ui-react-storage", () => ({
   ),
 }));
 
+vi.mock("./PreviewModal", () => ({
+  PreviewModal: ({
+    isOpen,
+    items,
+    currentIndex,
+  }: {
+    isOpen: boolean;
+    items: { key: string }[];
+    currentIndex: number;
+  }) => (isOpen ? <div data-testid="preview-target">{items[currentIndex]?.key}</div> : null),
+}));
+
 vi.mock("./Thumbnail", () => ({
   Thumbnail: ({
     originalKey,
@@ -155,7 +167,7 @@ describe("MediaBrowser Navigation Tests", () => {
       expect(screen.queryByRole("button", { name: /戻る/ })).not.toBeInTheDocument();
     });
 
-    it("should respond to browser popstate event", async () => {
+    it("ブラウザの戻る操作で別の階層に移るとプレビューを閉じる", async () => {
       vi.mocked(list).mockImplementation(async (options) => {
         const path = (options as { path: string }).path;
         if (path.includes("folder1")) {
@@ -181,6 +193,9 @@ describe("MediaBrowser Navigation Tests", () => {
         expect(screen.getByText("nested-photo.jpg")).toBeInTheDocument();
       });
 
+      fireEvent.click(screen.getByText("nested-photo.jpg"));
+      expect(screen.getByTestId("preview-target")).toHaveTextContent(mockFolder1Items[0].path);
+
       // Simulate browser back button
       vi.stubGlobal("location", {
         ...originalLocation,
@@ -192,6 +207,7 @@ describe("MediaBrowser Navigation Tests", () => {
 
       await waitFor(() => {
         expect(screen.getByText("photo1.jpg")).toBeInTheDocument();
+        expect(screen.queryByTestId("preview-target")).not.toBeInTheDocument();
       });
     });
   });

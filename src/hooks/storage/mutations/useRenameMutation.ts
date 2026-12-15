@@ -22,7 +22,7 @@ async function renameFile(currentKey: string, newName: string): Promise<RenameRe
   });
 
   // ファイルが存在する場合はエラー
-  if (existingItems.items.length > 0) {
+  if (existingItems.items.some((item) => item.path === newKey)) {
     return { success: false, error: "同じ名前のファイルが既に存在します" };
   }
 

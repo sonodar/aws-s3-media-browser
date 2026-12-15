@@ -152,8 +152,8 @@ describe("useStorageOperations", () => {
         await result.current.uploadFiles([file]);
       });
 
-      // Initial fetch + refresh after upload
-      expect(list).toHaveBeenCalledTimes(2);
+      // Initial fetch + capacity check + refresh after upload
+      expect(list).toHaveBeenCalledTimes(3);
     });
   });
 
@@ -204,8 +204,8 @@ describe("useStorageOperations", () => {
         path: `media/${identityId}/new-folder/`,
         data: "",
       });
-      // Initial fetch + refresh after create
-      expect(list).toHaveBeenCalledTimes(2);
+      // Initial fetch + capacity check + refresh after create
+      expect(list).toHaveBeenCalledTimes(3);
     });
 
     it("should handle nested path for folder creation", async () => {
@@ -1035,6 +1035,7 @@ describe("useStorageOperations", () => {
       vi.mocked(list)
         .mockResolvedValueOnce({ items: [] }) // Initial
         .mockResolvedValueOnce({ items: [] }) // Check destination
+        .mockResolvedValueOnce({ items: [] }) // Check capacity
         .mockResolvedValueOnce({ items: [] }); // Refresh
 
       vi.mocked(copy).mockResolvedValue({ path: "test" });
@@ -1143,6 +1144,7 @@ describe("useStorageOperations", () => {
       vi.mocked(list)
         .mockResolvedValueOnce({ items: [] }) // Initial
         .mockResolvedValueOnce({ items: [] }) // Check destination
+        .mockResolvedValueOnce({ items: [] }) // Check capacity
         .mockResolvedValueOnce({ items: [] }); // Refresh
 
       vi.mocked(copy).mockResolvedValue({ path: "test" });
@@ -1175,6 +1177,7 @@ describe("useStorageOperations", () => {
       vi.mocked(list)
         .mockResolvedValueOnce({ items: [] }) // Initial
         .mockResolvedValueOnce({ items: [] }) // Check destination
+        .mockResolvedValueOnce({ items: [] }) // Check capacity
         .mockResolvedValueOnce({ items: [] }); // Refresh
 
       vi.mocked(copy)
@@ -1215,6 +1218,7 @@ describe("useStorageOperations", () => {
       vi.mocked(list)
         .mockResolvedValueOnce({ items: [] }) // Initial
         .mockResolvedValueOnce({ items: [] }) // Check destination
+        .mockResolvedValueOnce({ items: [] }) // Check capacity
         .mockResolvedValueOnce({ items: [] }); // Refresh
 
       let resolveCopy: ((value: { path: string }) => void) | undefined;
@@ -1262,6 +1266,7 @@ describe("useStorageOperations", () => {
       vi.mocked(list)
         .mockResolvedValueOnce({ items: [] }) // Initial
         .mockResolvedValueOnce({ items: [] }) // Check destination
+        .mockResolvedValueOnce({ items: [] }) // Check capacity
         .mockResolvedValueOnce({ items: [] }); // Refresh
 
       vi.mocked(copy).mockResolvedValue({ path: "test" });
@@ -1285,8 +1290,8 @@ describe("useStorageOperations", () => {
         await result.current.moveItems(items, `${basePath}archive`);
       });
 
-      // Initial + duplicate check + refresh after move
-      expect(list).toHaveBeenCalledTimes(3);
+      // Initial + duplicate check + capacity check + refresh after move
+      expect(list).toHaveBeenCalledTimes(4);
     });
   });
 });

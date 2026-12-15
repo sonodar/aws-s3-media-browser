@@ -53,25 +53,28 @@ describe("useRenameMutation", () => {
     expect(result.current.error).toBeNull();
   });
 
-  it("should rename file successfully", async () => {
-    vi.mocked(list).mockResolvedValue({ items: [] } as never);
-    vi.mocked(copy).mockResolvedValue({ path: "test-path" } as never);
-    vi.mocked(remove).mockResolvedValue({ path: "test-path" });
+  it.each([[[]], [[{ path: "media/photos/new.jpg.backup" }]]])(
+    "should rename a file when no key matches exactly (%j)",
+    async (items) => {
+      vi.mocked(list).mockResolvedValue({ items } as never);
+      vi.mocked(copy).mockResolvedValue({ path: "test-path" } as never);
+      vi.mocked(remove).mockResolvedValue({ path: "test-path" });
 
-    const { result } = renderHook(() => useRenameMutation(mockContext), {
-      wrapper: TestProvider,
-    });
+      const { result } = renderHook(() => useRenameMutation(mockContext), {
+        wrapper: TestProvider,
+      });
 
-    const renameResult = await result.current.mutateAsync({
-      currentKey: "media/photos/old.jpg",
-      newName: "new.jpg",
-      isFolder: false,
-    });
+      const renameResult = await result.current.mutateAsync({
+        currentKey: "media/photos/old.jpg",
+        newName: "new.jpg",
+        isFolder: false,
+      });
 
-    expect(renameResult.success).toBe(true);
-    expect(copy).toHaveBeenCalled();
-    expect(remove).toHaveBeenCalled();
-  });
+      expect(renameResult.success).toBe(true);
+      expect(copy).toHaveBeenCalled();
+      expect(remove).toHaveBeenCalled();
+    },
+  );
 
   it("should detect duplicate file name", async () => {
     vi.mocked(list).mockResolvedValue({

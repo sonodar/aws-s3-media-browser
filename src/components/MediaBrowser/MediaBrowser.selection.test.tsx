@@ -1,12 +1,14 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor, fireEvent, within } from "@testing-library/react";
 import { MediaBrowser } from "./index";
+import { copy } from "aws-amplify/storage";
 
 // Mock Amplify modules
 vi.mock("aws-amplify/storage", () => ({
   list: vi.fn(),
   getUrl: vi.fn(),
   remove: vi.fn(),
+  copy: vi.fn(),
   uploadData: vi.fn(),
 }));
 
@@ -60,6 +62,33 @@ describe("MediaBrowser Selection Tests", () => {
 
   afterEach(() => {
     cleanupAfterEach();
+  });
+
+  it("一括移動のキャンセルでは選択を維持し、移動成功時に解除する", async () => {
+    vi.mocked(copy).mockResolvedValue({ path: "moved" });
+    render(<MediaBrowser identityId={mockIdentityId} onSignOut={onSignOut} />, {
+      wrapper: MediaBrowserTestWrapper,
+    });
+
+    fireEvent.click(await screen.findByRole("button", { name: "選択" }));
+    fireEvent.click(screen.getByText("photo1.jpg"));
+    fireEvent.click(screen.getByText("video1.mp4"));
+    fireEvent.click(screen.getByRole("button", { name: "移動" }));
+
+    let dialog = await screen.findByRole("dialog", { name: "2件のアイテムを移動" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "キャンセル" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByText("2件選択中")).toBeInTheDocument();
+    expect(copy).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "移動" }));
+    dialog = await screen.findByRole("dialog", { name: "2件のアイテムを移動" });
+    fireEvent.click(await within(dialog).findByText("folder1"));
+    fireEvent.click(within(dialog).getByRole("button", { name: "ここに移動" }));
+
+    expect(await within(dialog).findByText("2件の移動が完了しました")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "選択" })).toBeInTheDocument();
+    expect(copy).toHaveBeenCalledTimes(2);
   });
 
   describe("8. Selection Mode and Batch Delete", () => {

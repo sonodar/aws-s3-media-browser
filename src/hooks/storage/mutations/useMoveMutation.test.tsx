@@ -41,6 +41,7 @@ describe("useMoveMutation", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(list).mockResolvedValue({ items: [] });
   });
 
   it("should return mutation with initial state", () => {
@@ -93,7 +94,7 @@ describe("useMoveMutation", () => {
     expect(copy).not.toHaveBeenCalled();
   });
 
-  it("should move folder contents", async () => {
+  it("移動先に799件ある場合、配下に複数ファイルがあるフォルダを1件として移動する", async () => {
     vi.mocked(list)
       .mockResolvedValueOnce({
         items: [
@@ -101,7 +102,10 @@ describe("useMoveMutation", () => {
           { path: "media/source/folder/file2.jpg" },
         ],
       } as never)
-      .mockResolvedValueOnce({ items: [] } as never);
+      .mockResolvedValueOnce({ items: [] })
+      .mockResolvedValueOnce({
+        items: Array.from({ length: 799 }, (_, index) => ({ path: `media/dest/${index}.jpg` })),
+      });
     vi.mocked(copy).mockResolvedValue({ path: "test-path" } as never);
     vi.mocked(remove).mockResolvedValue({ path: "test-path" });
 
@@ -116,6 +120,29 @@ describe("useMoveMutation", () => {
 
     expect(moveResult.success).toBe(true);
     expect(moveResult.succeeded).toBe(2);
+  });
+
+  it("複数アイテムの移動で800件を超える場合は全件を拒否する", async () => {
+    vi.mocked(list)
+      .mockResolvedValueOnce({ items: [] })
+      .mockResolvedValueOnce({
+        items: [],
+        excludedSubpaths: Array.from({ length: 799 }, (_, index) => `media/dest/${index}/`),
+      });
+    const { result } = renderHook(() => useMoveMutation(mockContext), { wrapper: TestProvider });
+
+    const moveResult = await result.current.mutateAsync({
+      items: [
+        { key: "media/source/a.jpg", name: "a.jpg", type: "file" },
+        { key: "media/source/b.jpg", name: "b.jpg", type: "file" },
+      ],
+      destinationPath: "media/dest/",
+    });
+
+    expect(moveResult).toMatchObject({ success: false, succeeded: 0, failed: 2 });
+    expect(moveResult.error).toContain("フォルダを分けてください");
+    expect(copy).not.toHaveBeenCalled();
+    expect(remove).not.toHaveBeenCalled();
   });
 
   it("should call onProgress callback", async () => {

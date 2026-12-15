@@ -3,11 +3,12 @@
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
-import { uploadData } from "aws-amplify/storage";
+import { list, uploadData } from "aws-amplify/storage";
 import { TestProvider } from "../../../stores/TestProvider";
 import { useUploadMutation } from "./useUploadMutation";
 
 vi.mock("aws-amplify/storage", () => ({
+  list: vi.fn(),
   uploadData: vi.fn(),
 }));
 
@@ -19,6 +20,7 @@ describe("useUploadMutation", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(list).mockResolvedValue({ items: [] });
   });
 
   it("should return mutation with initial state", () => {
@@ -62,6 +64,22 @@ describe("useUploadMutation", () => {
       path: "media/user-123/photos/file2.png",
       data: mockFile2,
     });
+  });
+
+  it("アップロードで800件を超える場合は全ファイルを拒否する", async () => {
+    const basePath = "media/user-123/photos/";
+    vi.mocked(list).mockResolvedValueOnce({
+      items: Array.from({ length: 799 }, (_, index) => ({ path: `${basePath}${index}.jpg` })),
+    });
+    const { result } = renderHook(() => useUploadMutation(mockContext), { wrapper: TestProvider });
+
+    await expect(
+      result.current.mutateAsync({
+        files: [new File(["a"], "a.jpg"), new File(["b"], "b.jpg")],
+        basePath,
+      }),
+    ).rejects.toThrow(/フォルダを分けてください/);
+    expect(uploadData).not.toHaveBeenCalled();
   });
 
   it("should set isPending to true during upload", async () => {
