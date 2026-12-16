@@ -7,6 +7,12 @@
   // PRの宛先: staging用ブランチ
   baseBranches: ["staging"],
 
+  // 新規PRは月曜午前だけ作成し、既存PRの競合解消は随時行う
+  timezone: "Asia/Tokyo",
+  schedule: ["* 9-11 * * 1"],
+  updateNotScheduled: true,
+  rebaseWhen: "conflicted",
+
   // PR制限: 過剰なPR作成を防止
   prHourlyLimit: 5, // 時間あたり最大5件
   prConcurrentLimit: 10, // 同時オープン最大10件
