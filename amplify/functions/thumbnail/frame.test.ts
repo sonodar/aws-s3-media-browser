@@ -9,6 +9,7 @@ import {
 
 const INPUT = "/tmp/video";
 const OUTPUT = "/tmp/frame.png";
+const SAMPLE = `${OUTPUT}.sample.png`;
 const BINARIES: Binaries = { ffmpeg: "ffmpeg", ffprobe: "ffprobe" };
 
 /**
@@ -19,13 +20,18 @@ function tools({
   startTime = "0.000000",
   black = false,
   sizes = [1024],
+  content = [true],
 }: {
   startTime?: string;
   black?: boolean;
   sizes?: number[];
+  content?: boolean[];
 } = {}) {
   const commands: Command[] = [];
   const written = [...sizes];
+  const scores = [...content];
+  const removed: string[] = [];
+  const replaced: [string, string][] = [];
   const injected: FrameTools = {
     binaries: BINARIES,
     run: async (command) => {
@@ -39,14 +45,22 @@ function tools({
       return { stdout: "", stderr: "" };
     },
     sizeOf: async () => written.shift() ?? 0,
+    hasContent: async () => scores.shift() ?? false,
+    remove: async (path) => {
+      removed.push(path);
+    },
+    replace: async (sample, output) => {
+      replaced.push([sample, output]);
+    },
   };
-  return { tools: injected, commands };
+  return { tools: injected, commands, removed, replaced };
 }
 
-/** Commands that write the frame. The black check writes nothing, so it is excluded. */
+/** Commands that write the first frame or a candidate. */
 function extractions(commands: Command[]) {
   return commands.filter(
-    ({ command, args }) => command === BINARIES.ffmpeg && args.includes(OUTPUT),
+    ({ command, args }) =>
+      command === BINARIES.ffmpeg && (args.includes(OUTPUT) || args.includes(SAMPLE)),
   );
 }
 
@@ -88,36 +102,76 @@ describe("frame selection", () => {
       expect(filtersOf(written[0])).toBeUndefined();
     });
 
-    it("should look for a scene change when the frame is black", async () => {
-      const { tools: injected, commands } = tools({ black: true });
+    it("checks for a black frame after the offset and retains the scene search", async () => {
+      const {
+        tools: injected,
+        commands,
+        replaced,
+      } = tools({
+        startTime: "0.5",
+        black: true,
+        content: [false, true],
+        sizes: [1024, 2048],
+      });
 
       expect(await extractFrame(injected, { input: INPUT, output: OUTPUT })).toBe("scene-change");
 
-      const written = extractions(commands);
-      expect(written).toHaveLength(1);
-      expect(filtersOf(written[0])).toBe("select='gt(scene,0.1)'");
-    });
-
-    it("should run the black check at the offset, not at the very start", async () => {
-      // The other order mistakes the container delay for recorded black pixels
-      const { tools: injected, commands } = tools({ startTime: "0.5", black: true });
-
-      await extractFrame(injected, { input: INPUT, output: OUTPUT });
-
       const check = commands.find(({ args }) => args.includes("blackframe=amount=98:threshold=32"));
       expect(check && offsetOf(check)).toBe("0.5");
+      const written = extractions(commands);
+      expect(written.map(filtersOf)).toEqual([undefined, "select='gt(scene,0.1)'"]);
+      expect(replaced).toEqual([[SAMPLE, OUTPUT]]);
     });
 
-    it("should fall back to the offset when there is no scene change", async () => {
-      const { tools: injected, commands } = tools({ black: true, sizes: [0, 2048] });
+    it("samples after a scene change that still has no content", async () => {
+      const {
+        tools: injected,
+        commands,
+        removed,
+        replaced,
+      } = tools({
+        black: true,
+        startTime: "0.5",
+        content: [false, false, false, true],
+        sizes: [1024, 2048, 1024, 1024],
+      });
+
+      expect(await extractFrame(injected, { input: INPUT, output: OUTPUT })).toBe("sample");
+      expect(extractions(commands).map(offsetOf)).toEqual(["0.5", "0.5", "1.000000", "1.500000"]);
+      expect(removed).toEqual([SAMPLE, SAMPLE, SAMPLE]);
+      expect(replaced).toEqual([[SAMPLE, OUTPUT]]);
+    });
+
+    it("keeps the first frame if there is no scene change or sample before EOF", async () => {
+      const {
+        tools: injected,
+        commands,
+        replaced,
+      } = tools({
+        black: true,
+        content: [false],
+        sizes: [1024, 0, 0],
+      });
 
       expect(await extractFrame(injected, { input: INPUT, output: OUTPUT })).toBe(
-        "scene-change-empty",
+        "uniform-fallback",
       );
+      expect(extractions(commands).map(offsetOf)).toEqual(["0", "0", "0.500000"]);
+      expect(replaced).toEqual([]);
+    });
 
+    it("limits additional samples to the first eight seconds", async () => {
+      const { tools: injected, commands } = tools({
+        content: [false],
+        sizes: Array(18).fill(1024),
+      });
+
+      expect(await extractFrame(injected, { input: INPUT, output: OUTPUT })).toBe(
+        "uniform-fallback",
+      );
       const written = extractions(commands);
-      expect(written).toHaveLength(2);
-      expect(filtersOf(written[1])).toBeUndefined();
+      expect(written).toHaveLength(17);
+      expect(offsetOf(written[16])).toBe("8.000000");
     });
 
     it("should fail when nothing was written", async () => {
@@ -131,7 +185,11 @@ describe("frame selection", () => {
     it("should restrict every command to the downloaded file", async () => {
       // Containers may reference other locations, and uploads reach this
       // function before anything has inspected them
-      const { tools: injected, commands } = tools({ black: true, sizes: [0, 1024] });
+      const { tools: injected, commands } = tools({
+        black: true,
+        sizes: [1024, 0, 0],
+        content: [false],
+      });
 
       await extractFrame(injected, { input: INPUT, output: OUTPUT });
 

@@ -6,12 +6,13 @@ import {
 } from "@aws-sdk/client-s3";
 import sharp from "sharp";
 import { spawn } from "child_process";
-import { readFile, unlink, access, stat } from "fs/promises";
+import { readFile, unlink, access, stat, rm, rename } from "fs/promises";
 import { constants, createWriteStream } from "fs";
 import { join } from "path";
 import { Readable } from "stream";
 import { pipeline } from "stream/promises";
 import { type Command, type CommandOutput, extractFrame, type FrameTools } from "./frame";
+import { hasFrameContent } from "./frameContent";
 import { describeSize, fitsInTmp, TMP_STORAGE_MB } from "./limits";
 import { isRegenerate, requestsOf, type ThumbnailEvent } from "./requests";
 import { isImageFile, isVideoFile, getThumbnailPath } from "./utils";
@@ -227,8 +228,7 @@ async function generateVideoThumbnail(bucket: string, key: string): Promise<void
     }
     await pipeline(response.Body, createWriteStream(videoPath));
 
-    // Pick the frame: skip the container delay, then avoid recorded black
-    // pixels by looking for the first scene change (see frame.ts)
+    // Skip the container delay and look past uniform opening frames.
     const source = await extractFrame(frameTools, { input: videoPath, output: framePath });
     console.log(`Frame extracted for ${key} (${source})`);
 
@@ -319,4 +319,7 @@ const frameTools: FrameTools = {
   binaries: { ffmpeg: FFMPEG_PATH, ffprobe: FFPROBE_PATH },
   run: runCommand,
   sizeOf,
+  hasContent: hasFrameContent,
+  remove: (path) => rm(path, { force: true }),
+  replace: rename,
 };

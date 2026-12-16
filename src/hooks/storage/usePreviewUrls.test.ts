@@ -203,6 +203,37 @@ describe("usePreviewUrls", () => {
   });
 
   describe("loading state", () => {
+    it("creates the initially selected video player only once it has a source", async () => {
+      const videoUrl = new URL("https://s3.example.com/video1.mp4");
+      const pending = Promise.withResolvers<{ url: URL }>();
+      mockGetUrl.mockImplementation(({ path }) =>
+        path === sampleItems[1].key
+          ? pending.promise
+          : Promise.resolve({ url: new URL(`https://s3.example.com/${path}`) }),
+      );
+      const { result } = renderHook(() => usePreviewUrls(sampleItems, { currentIndex: 1 }), {
+        wrapper: TestProvider,
+      });
+
+      await waitFor(() =>
+        expect(result.current.data[0]).toHaveProperty(
+          "src",
+          "https://s3.example.com/media/user123/photo1.jpg",
+        ),
+      );
+      expect(result.current.data).toHaveLength(3);
+      expect(result.current.data[1]).not.toHaveProperty("type", "video");
+      expect(result.current.data[1]).toHaveProperty("download", false);
+
+      pending.resolve({ url: videoUrl });
+      await waitFor(() =>
+        expect(result.current.data[1]).toMatchObject({
+          type: "video",
+          sources: [{ src: videoUrl.toString(), type: "video/mp4" }],
+        }),
+      );
+    });
+
     it("should show loading state while fetching", async () => {
       // Delay the mock to observe loading state
       mockGetUrl.mockImplementation(

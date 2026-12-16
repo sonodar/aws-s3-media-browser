@@ -1,20 +1,8 @@
 /**
- * Frame selection for video thumbnails.
- *
- * Taking the very first frame often produces a black image. There are two
- * independent causes and both happen in practice:
- *
- * - Container delay: the video stream does not start at 0 (some encoders write
- *   an offset). The picture data is fine, but players show the delay as black.
- * - Black frames: black pixels are actually recorded, e.g. the camera started
- *   before the exposure settled.
- *
- * Skip the delay first, then decide whether the frame is black. In the other
- * order the delay itself looks like a black picture, which triggers a scene
- * search that is not needed.
- *
- * Command execution and file size are injected so the decisions can be verified
- * without FFmpeg or S3. The same steps then run unchanged in Lambda.
+ * Skip the stream delay before examining the actual video frames. Keep the
+ * first frame when it has content, or as a fallback for a uniform video.
+ * Black intros still use the original scene search. Sampling also catches
+ * uniform gray and white intros, including gradual changes.
  */
 
 /** A single command to run. Arguments stay separate because no shell is involved. */
@@ -26,17 +14,20 @@ export type CommandOutput = { stdout: string; stderr: string };
 export type Binaries = { ffmpeg: string; ffprobe: string };
 
 /**
- * Command execution and the size of the written file.
+ * Command execution and operations on the extracted frames.
  * `run` must reject when the command exits with a non-zero status.
  */
 export type FrameTools = {
   binaries: Binaries;
   run: (command: Command) => Promise<CommandOutput>;
   sizeOf: (path: string) => Promise<number>;
+  hasContent: (path: string) => Promise<boolean>;
+  remove: (path: string) => Promise<void>;
+  replace: (sample: string, output: string) => Promise<void>;
 };
 
 /** Which step produced the frame. Only the log can tell these apart later. */
-export type FrameSource = "first-frame" | "scene-change" | "scene-change-empty";
+export type FrameSource = "first-frame" | "scene-change" | "sample" | "uniform-fallback";
 
 /**
  * Protocols FFmpeg may open. Only the file that was downloaded, nothing else.
@@ -59,6 +50,11 @@ const BLACKFRAME_FILTER = "blackframe=amount=98:threshold=32";
  * 0.1 is the established lower bound for "the picture switched".
  */
 const SCENE_FILTER = "select='gt(scene,0.1)'";
+
+// Sample early intros with at most 16 extra seeks. The synthetic white
+// intro still runs at 7 s and its subject is picked up at the 7.5 s sample.
+const SAMPLE_INTERVAL_SECONDS = 0.5;
+const SAMPLE_WINDOW_SECONDS = 8;
 
 /**
  * Start time of the video stream in seconds, or "0" when it cannot be read.
@@ -186,39 +182,48 @@ export function sceneChangeCommand(
   return extractCommand(binaries, input, offset, output, SCENE_FILTER);
 }
 
-/**
- * Write a single frame, or throw when none could be written.
- *
- * A video that is black all the way through has no scene change, and FFmpeg
- * succeeds without writing anything. In that case fall back to the frame at the
- * offset: a black picture is what the video actually shows, which is still more
- * faithful than no thumbnail at all.
- */
+/** Write a single frame, or throw when none could be written. */
 export async function extractFrame(
-  { binaries, run, sizeOf }: FrameTools,
+  { binaries, run, sizeOf, hasContent, remove, replace }: FrameTools,
   { input, output }: { input: string; output: string },
 ): Promise<FrameSource> {
   const offset = parseStartOffset((await run(probeCommand(binaries, input))).stdout);
 
-  if (!isBlackFrame(await run(blackCheckCommand(binaries, input, offset)))) {
-    await run(firstFrameCommand(binaries, input, offset, output));
-    await requireWritten(sizeOf, output);
-    return "first-frame";
-  }
-
-  await run(sceneChangeCommand(binaries, input, offset, output));
-  if ((await sizeOf(output)) > 0) {
-    return "scene-change";
-  }
-
   await run(firstFrameCommand(binaries, input, offset, output));
-  await requireWritten(sizeOf, output);
-  return "scene-change-empty";
-}
-
-async function requireWritten(sizeOf: FrameTools["sizeOf"], output: string): Promise<void> {
-  if ((await sizeOf(output)) > 0) {
-    return;
+  if (!(await sizeOf(output))) {
+    throw new Error(`FFmpeg succeeded but no frame was written: ${output}`);
   }
-  throw new Error(`FFmpeg succeeded but no frame was written: ${output}`);
+  if (await hasContent(output)) return "first-frame";
+
+  // Keep the fallback intact while probing. FFmpeg can exit successfully
+  // without writing a frame, so clear the sample before reusing its path.
+  const sample = `${output}.sample.png`;
+  try {
+    if (isBlackFrame(await run(blackCheckCommand(binaries, input, offset)))) {
+      await run(sceneChangeCommand(binaries, input, offset, sample));
+      if ((await sizeOf(sample)) > 0 && (await hasContent(sample))) {
+        await replace(sample, output);
+        return "scene-change";
+      }
+    }
+
+    for (
+      let elapsed = SAMPLE_INTERVAL_SECONDS;
+      elapsed <= SAMPLE_WINDOW_SECONDS;
+      elapsed += SAMPLE_INTERVAL_SECONDS
+    ) {
+      await remove(sample);
+      const time = (Number(offset) + elapsed).toFixed(6);
+      await run(firstFrameCommand(binaries, input, time, sample));
+      if (!(await sizeOf(sample))) break;
+      if (await hasContent(sample)) {
+        await replace(sample, output);
+        return "sample";
+      }
+    }
+
+    return "uniform-fallback";
+  } finally {
+    await remove(sample);
+  }
 }
