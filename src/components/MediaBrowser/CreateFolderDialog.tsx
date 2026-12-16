@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Modal, Stack, Group, Button, TextInput } from "@mantine/core";
 import { validateItemName, type ValidationResult } from "../../utils/validateItemName";
 import type { StorageItem } from "../../types/storage";
+import { FolderCapacityError } from "../../hooks/storage/checkFolderCapacity";
 import { ErrorMessage } from "./ErrorMessage";
 
 interface CreateFolderDialogProps {
@@ -73,8 +74,12 @@ export function CreateFolderDialog({
       setFolderName("");
       onClose();
     } catch (err: unknown) {
-      console.error("Failed to create folder:", err);
-      setError("フォルダの作成に失敗しました");
+      if (err instanceof FolderCapacityError) {
+        setError(err.message);
+      } else {
+        console.error("Failed to create folder:", err);
+        setError("フォルダの作成に失敗しました");
+      }
     } finally {
       setIsCreating(false);
     }

@@ -1,5 +1,6 @@
 import { useState, useCallback, useMemo } from "react";
 import { Modal, Stack, Group, Button, Text, List, Notification } from "@mantine/core";
+import { useTimeout } from "@mantine/hooks";
 import { CheckCircle } from "lucide-react";
 import { FolderTree } from "./FolderTree";
 import type { StorageItem } from "../../types/storage";
@@ -53,12 +54,15 @@ export function MoveDialog({
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [failedItems, setFailedItems] = useState<string[]>([]);
 
+  const { start: scheduleClose, clear: cancelScheduledClose } = useTimeout(onClose, 1500);
+
   // ガード付きの onClose ハンドラ
   // closeOnClickOutside の反映タイミングに依存せず、確実に移動中のクローズを防ぐ
   const handleClose = useCallback(() => {
     if (isMoving) return;
+    cancelScheduledClose();
     onClose();
-  }, [isMoving, onClose]);
+  }, [isMoving, onClose, cancelScheduledClose]);
 
   // 無効化するパス（循環移動防止）
   const disabledPaths = useMemo(() => {
@@ -118,9 +122,7 @@ export function MoveDialog({
       if (result.success) {
         setSuccessMessage(`${result.succeeded}件の移動が完了しました`);
         // 1.5秒後に閉じる
-        setTimeout(() => {
-          onClose();
-        }, 1500);
+        scheduleClose();
       } else {
         setError(result.error || "移動に失敗しました");
         if (result.failedItems) {
@@ -134,7 +136,7 @@ export function MoveDialog({
       setIsMoving(false);
       setProgress(null);
     }
-  }, [canMove, items, browsePath, onMove, onClose]);
+  }, [canMove, items, browsePath, onMove, scheduleClose]);
 
   // 表示パスから表示名を取得
   const getDisplayName = useCallback(
