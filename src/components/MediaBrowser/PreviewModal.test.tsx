@@ -3,6 +3,10 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { PreviewModal } from "./PreviewModal";
 import { TestProvider } from "../../stores/TestProvider";
 import type { StorageItem } from "../../types/storage";
+import type { LightboxProps } from "yet-another-react-lightbox";
+import { shareOrDownload } from "../../utils/shareOrDownload";
+
+vi.mock("../../utils/shareOrDownload", () => ({ shareOrDownload: vi.fn() }));
 
 // Mock useDeleteConfirm hook
 const mockRequestDelete = vi.fn();
@@ -32,7 +36,8 @@ import { usePreviewUrls } from "../../hooks/storage";
 // Variables to capture Lightbox props
 let capturedProps: {
   index?: number;
-  slides?: unknown[];
+  slides?: LightboxProps["slides"];
+  video?: LightboxProps["video"];
   controller?: { closeOnPullDown?: boolean };
   carousel?: { finite?: boolean; preload?: number };
   on?: { view?: (data: { index: number }) => void };
@@ -45,7 +50,9 @@ vi.mock("yet-another-react-lightbox", () => ({
     close: () => void;
     toolbar?: { buttons?: React.ReactNode[] };
     index?: number;
-    slides?: unknown[];
+    slides?: LightboxProps["slides"];
+    download?: LightboxProps["download"];
+    video?: LightboxProps["video"];
     controller?: { closeOnPullDown?: boolean };
     carousel?: { finite?: boolean; preload?: number };
     on?: { view?: (data: { index: number }) => void };
@@ -53,6 +60,7 @@ vi.mock("yet-another-react-lightbox", () => ({
     capturedProps = {
       index: props.index,
       slides: props.slides,
+      video: props.video,
       controller: props.controller,
       carousel: props.carousel,
       on: props.on,
@@ -62,7 +70,20 @@ vi.mock("yet-another-react-lightbox", () => ({
       <div data-testid="lightbox" data-index={props.index} data-slides-count={props.slides?.length}>
         <div data-testid="toolbar">
           {props.toolbar?.buttons?.map((button, index) => (
-            <span key={index}>{button}</span>
+            <span key={index}>
+              {button === "download" ? (
+                <button
+                  onClick={() => {
+                    const slide = props.slides?.[props.index ?? 0];
+                    if (slide) props.download?.download?.({ slide, saveAs: vi.fn() });
+                  }}
+                >
+                  ダウンロード
+                </button>
+              ) : (
+                button
+              )}
+            </span>
           ))}
         </div>
         <button onClick={props.close} data-testid="close-button">
@@ -188,17 +209,17 @@ describe("PreviewModal", () => {
   });
 
   describe("Download Button", () => {
-    it("should display download button in toolbar", async () => {
+    it("should send the current slide's signed attachment to the share handler", () => {
       render(<PreviewModal isOpen={true} onClose={mockOnClose} item={mockFileItem} />, {
         wrapper: TestProvider,
       });
 
-      await waitFor(() => {
-        expect(screen.getByTestId("lightbox")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "ダウンロード" }));
+      expect(shareOrDownload).toHaveBeenCalledWith({
+        url: "https://example.com/test-image.jpg",
+        filename: "test-image.jpg",
       });
-
-      const toolbar = screen.getByTestId("toolbar");
-      expect(toolbar.textContent).toContain("download");
+      expect(capturedProps.video?.controlsList).toBe("nodownload");
     });
 
     it("should include download property in slides", () => {

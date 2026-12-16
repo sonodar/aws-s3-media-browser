@@ -1,7 +1,6 @@
-import { useRef, useCallback } from "react";
+import { useCallback, useEffect, useRef, type PointerEvent } from "react";
 import { Folder, Image, Film, File, Video } from "lucide-react";
 import { SimpleGrid, Center, Text, Checkbox } from "@mantine/core";
-import { useLongPress } from "@mantine/hooks";
 import type { StorageItem } from "../../types/storage";
 import { getFileCategory } from "../../utils/fileTypes";
 import { Thumbnail } from "./Thumbnail";
@@ -52,20 +51,9 @@ function shouldShowThumbnail(item: StorageItem): boolean {
   return item.type === "file" && getFileType(item) !== null;
 }
 
-/** イベントから座標を取得（TouchEvent と MouseEvent の両方に対応） */
-function getEventPosition(
-  event: React.MouseEvent | React.TouchEvent,
-): { x: number; y: number } | null {
-  if ("touches" in event && event.touches.length > 0) {
-    return { x: event.touches[0].clientX, y: event.touches[0].clientY };
-  }
-  if ("clientX" in event) {
-    return { x: event.clientX, y: event.clientY };
-  }
-  return null;
-}
+const LONG_PRESS_MS = 400;
+const LONG_PRESS_MOVE_PX = 8;
 
-/** 個別アイテムのコンポーネント（長押しフック使用のため分離） */
 function FileListItem({
   item,
   isSelected,
@@ -81,62 +69,51 @@ function FileListItem({
   onCheckboxClick: (e: React.MouseEvent, key: string) => void;
   onShowActionMenu?: (data: ActionMenuData) => void;
 }) {
-  const longPressPositionRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const press = useRef<{ pointerId: number; x: number; y: number; timer: number } | null>(null);
   const suppressClickRef = useRef(false);
-  const isRightClickRef = useRef(false);
-  const itemRef = useRef(item);
-  itemRef.current = item;
 
-  // 選択モード時や onShowActionMenu がない場合は長押しを無効化
-  const shouldEnableLongPress = !isSelectionMode && !!onShowActionMenu;
-
-  const handleLongPressFinish = useCallback(
-    (event: React.MouseEvent | React.TouchEvent) => {
-      if (!onShowActionMenu) return;
-      // 右クリックの場合はデフォルト動作を許可
-      if (isRightClickRef.current) return;
-
-      // 長押し完了後のクリックを抑制
-      suppressClickRef.current = true;
-
-      // イベントから座標を取得、取得できない場合は保存された位置を使用
-      const position = getEventPosition(event) ?? longPressPositionRef.current;
-
-      onShowActionMenu({
-        item: itemRef.current,
-        position,
-      });
-    },
-    [onShowActionMenu],
-  );
-
-  const handleLongPressStart = useCallback((event: React.MouseEvent | React.TouchEvent) => {
-    // 右クリック（button === 2）を検出
-    isRightClickRef.current = "button" in event && event.button === 2;
-    const position = getEventPosition(event);
-    if (position) {
-      longPressPositionRef.current = position;
+  const cancelPress = useCallback(function cancelPress() {
+    if (press.current) {
+      window.clearTimeout(press.current.timer);
+      window.removeEventListener("scroll", cancelPress, true);
+      press.current = null;
     }
-    suppressClickRef.current = false;
   }, []);
 
-  // Mantine useLongPress フック
-  const longPressHandlers = useLongPress(handleLongPressFinish, {
-    threshold: 400,
-    onStart: handleLongPressStart,
-  });
+  useEffect(() => cancelPress, [cancelPress, isSelectionMode, onShowActionMenu]);
 
-  const handleClick = useCallback(() => {
-    // 長押し完了後はクリックを抑制
+  const handlePointerDown = (event: PointerEvent<HTMLLIElement>) => {
+    cancelPress();
+    suppressClickRef.current = false;
+    if (isSelectionMode || !onShowActionMenu || !event.isPrimary || event.button !== 0) return;
+
+    const { pointerId, clientX: x, clientY: y } = event;
+    const timer = window.setTimeout(() => {
+      cancelPress();
+      suppressClickRef.current = true;
+      onShowActionMenu({ item, position: { x, y } });
+    }, LONG_PRESS_MS);
+    press.current = { pointerId, x, y, timer };
+    window.addEventListener("scroll", cancelPress, { capture: true, passive: true });
+  };
+
+  const handlePointerMove = (event: PointerEvent<HTMLLIElement>) => {
+    const active = press.current;
+    if (
+      active?.pointerId === event.pointerId &&
+      Math.hypot(event.clientX - active.x, event.clientY - active.y) >= LONG_PRESS_MOVE_PX
+    ) {
+      cancelPress();
+    }
+  };
+
+  const handleClick = () => {
     if (suppressClickRef.current) {
       suppressClickRef.current = false;
       return;
     }
     onItemClick(item);
-  }, [item, onItemClick]);
-
-  // 長押しが有効な場合のみハンドラを適用
-  const eventHandlers = shouldEnableLongPress ? longPressHandlers : {};
+  };
 
   return (
     <li
@@ -145,7 +122,12 @@ function FileListItem({
       data-type={item.type}
       onClick={handleClick}
       role="listitem"
-      {...eventHandlers}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={cancelPress}
+      onPointerCancel={cancelPress}
+      onPointerLeave={cancelPress}
+      onLostPointerCapture={cancelPress}
     >
       {isSelectionMode ? (
         <Checkbox

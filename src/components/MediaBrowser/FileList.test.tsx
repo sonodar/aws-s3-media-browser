@@ -507,16 +507,16 @@ describe("FileList", () => {
 
       const folderItem = screen.getByText("folder1").closest("li")!;
 
-      // 長押し開始（mousedown）
-      fireEvent.mouseDown(folderItem);
+      // 長押し開始（pointerdown）
+      fireEvent.pointerDown(folderItem, { pointerId: 1, isPrimary: true, button: 0 });
 
       // 400ms 経過をシミュレート（長押し完了）
       act(() => {
         vi.advanceTimersByTime(400);
       });
 
-      // マウスアップでクリックイベントが発生
-      fireEvent.mouseUp(folderItem);
+      // ポインターを離してクリックイベントが発生
+      fireEvent.pointerUp(folderItem, { pointerId: 1 });
       fireEvent.click(folderItem);
 
       // 長押し完了後は onClick が抑制されるため、onFolderClick は呼ばれない
@@ -524,6 +524,49 @@ describe("FileList", () => {
       expect(onFolderClick).not.toHaveBeenCalled();
 
       vi.useRealTimers();
+    });
+
+    it.each(["move", "scroll", "cancel"])("タッチ中の %s で長押しを中止する", (interruption) => {
+      vi.useFakeTimers();
+      try {
+        const onShowActionMenu = vi.fn();
+        render(
+          <FileList
+            items={mockItems}
+            onFolderClick={vi.fn()}
+            onFileClick={vi.fn()}
+            onShowActionMenu={onShowActionMenu}
+          />,
+          { wrapper },
+        );
+
+        const item = screen.getByText("folder1").closest("li")!;
+        const touch = { pointerId: 1, pointerType: "touch", isPrimary: true };
+        fireEvent.pointerDown(item, { ...touch, clientX: 30, clientY: 80, button: 0 });
+        act(() => vi.advanceTimersByTime(300));
+
+        if (interruption === "move") {
+          fireEvent.pointerMove(item, { ...touch, clientX: 30, clientY: 88 });
+          fireEvent.pointerMove(item, { ...touch, clientX: 30, clientY: 80 });
+        } else if (interruption === "scroll") {
+          fireEvent.scroll(screen.getByRole("list"));
+        } else {
+          fireEvent.pointerCancel(item, touch);
+        }
+        act(() => vi.advanceTimersByTime(400));
+        expect(onShowActionMenu).not.toHaveBeenCalled();
+
+        // A fresh touch with small jitter is still a long press.
+        fireEvent.pointerDown(item, { ...touch, clientX: 30, clientY: 80, button: 0 });
+        fireEvent.pointerMove(item, { ...touch, clientX: 32, clientY: 83 });
+        act(() => vi.advanceTimersByTime(400));
+        expect(onShowActionMenu).toHaveBeenCalledWith({
+          item: mockItems[0],
+          position: { x: 30, y: 80 },
+        });
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it("400ms 未満の短いタップで通常のナビゲーションが実行される", async () => {
@@ -544,11 +587,11 @@ describe("FileList", () => {
       const folderItem = screen.getByText("folder1").closest("li")!;
 
       // 短いタップ（100ms）
-      fireEvent.mouseDown(folderItem);
+      fireEvent.pointerDown(folderItem, { pointerId: 1, isPrimary: true, button: 0 });
       act(() => {
         vi.advanceTimersByTime(100);
       });
-      fireEvent.mouseUp(folderItem);
+      fireEvent.pointerUp(folderItem, { pointerId: 1 });
       fireEvent.click(folderItem);
 
       // 短いタップはナビゲーションを発生させる
@@ -579,11 +622,11 @@ describe("FileList", () => {
       const folderItem = screen.getByText("folder1").closest("li")!;
 
       // 長押し（400ms）
-      fireEvent.mouseDown(folderItem);
+      fireEvent.pointerDown(folderItem, { pointerId: 1, isPrimary: true, button: 0 });
       act(() => {
         vi.advanceTimersByTime(400);
       });
-      fireEvent.mouseUp(folderItem);
+      fireEvent.pointerUp(folderItem, { pointerId: 1 });
       fireEvent.click(folderItem);
 
       // 選択モードでは長押しは無効、代わりに選択トグルが呼ばれる
