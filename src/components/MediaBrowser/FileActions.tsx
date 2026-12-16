@@ -1,9 +1,16 @@
-import { useState, useCallback, useRef } from "react";
-import { FileUploader } from "@aws-amplify/ui-react-storage";
+import { useState, useCallback, useMemo, useRef } from "react";
+import { FileUploader, type FileListFooterProps } from "@aws-amplify/ui-react-storage";
 import { FolderPlus, FilePlus, X } from "lucide-react";
 import type { StorageItem } from "../../types/storage";
 import { generateUniqueFilename } from "../../utils/generateUniqueFilename";
+import { checkFolderCapacity, FolderCapacityError } from "../../hooks/storage/checkFolderCapacity";
+import { buildMediaBasePath } from "../../utils/storagePathUtils";
+import { ErrorMessage } from "./ErrorMessage";
 import "./FileActions.css";
+
+const MAX_UPLOAD_FILES = 100;
+
+const hideUploadPicker = () => null;
 
 interface FileActionsProps {
   currentPath: string;
@@ -23,6 +30,54 @@ export function FileActions({
   items = [],
 }: FileActionsProps) {
   const [showUploader, setShowUploader] = useState(false);
+  const uploadPath = buildMediaBasePath(identityId, currentPath);
+
+  return (
+    <div className="file-actions">
+      <button
+        className="action-button upload-button"
+        onClick={() => setShowUploader(true)}
+        aria-label="ファイルをアップロード"
+        title="アップロード"
+      >
+        <FilePlus size={20} aria-hidden="true" />
+      </button>
+      <button
+        className="action-button create-folder-button"
+        onClick={onCreateFolder}
+        aria-label="フォルダを作成"
+        title="新規フォルダ"
+      >
+        <FolderPlus size={20} aria-hidden="true" />
+      </button>
+
+      {showUploader && (
+        <UploadDialog
+          uploadPath={uploadPath}
+          items={items}
+          onUploadComplete={onUploadComplete}
+          onClose={() => setShowUploader(false)}
+        />
+      )}
+    </div>
+  );
+}
+
+function UploadDialog({
+  uploadPath,
+  items,
+  onUploadComplete,
+  onClose,
+}: {
+  uploadPath: string;
+  items: StorageItem[];
+  onUploadComplete: () => void;
+  onClose: () => void;
+}) {
+  const [uploadErrors, setUploadErrors] = useState<string[]>([]);
+  const [uploadCheckError, setUploadCheckError] = useState<string | null>(null);
+  const [isCheckingUpload, setIsCheckingUpload] = useState(false);
+  const [uploadStarted, setUploadStarted] = useState(false);
 
   // 複数ファイルアップロード時に同一ファイル名が選択された場合に備えて
   // このアップロードセッション中に使用したファイル名を追跡
@@ -67,64 +122,96 @@ export function FileActions({
     [items],
   );
 
-  /**
-   * アップロード完了時にペンディングリストをクリア
-   */
-  const handleUploadSuccess = useCallback(() => {
-    pendingFilenamesRef.current.clear();
-    onUploadComplete();
-    setShowUploader(false);
-  }, [onUploadComplete]);
+  const handleUploadError = useCallback((message: string, { key }: { key: string }) => {
+    const name = key.split("/").pop();
+    setUploadErrors((errors) => [...errors, `${name} のアップロードに失敗しました（${message}）`]);
+  }, []);
 
-  const getUploadPath = () => {
-    const base = `media/${identityId}/`;
-    return currentPath ? `${base}${currentPath}/` : base;
+  const closeUploader = () => {
+    if (!isCheckingUpload) onClose();
   };
 
-  return (
-    <div className="file-actions">
-      <button
-        className="action-button upload-button"
-        onClick={() => setShowUploader(!showUploader)}
-        aria-label="ファイルをアップロード"
-        title="アップロード"
-      >
-        <FilePlus size={20} aria-hidden="true" />
-      </button>
-      <button
-        className="action-button create-folder-button"
-        onClick={onCreateFolder}
-        aria-label="フォルダを作成"
-        title="新規フォルダ"
-      >
-        <FolderPlus size={20} aria-hidden="true" />
-      </button>
+  const startUpload = useCallback(
+    async (count: number, queueFiles: () => void) => {
+      if (count > MAX_UPLOAD_FILES) return;
+      // 選択内容を固定してから、直下件数を取り直す。
+      setIsCheckingUpload(true);
+      setUploadCheckError(null);
+      try {
+        await checkFolderCapacity(uploadPath, count);
+        queueFiles();
+        setUploadStarted(true);
+      } catch (error) {
+        setUploadCheckError(
+          error instanceof FolderCapacityError
+            ? error.message
+            : "アップロード先の件数を確認できませんでした",
+        );
+      } finally {
+        setIsCheckingUpload(false);
+      }
+    },
+    [uploadPath],
+  );
 
-      {showUploader && (
-        <div className="uploader-modal">
-          <div className="uploader-backdrop" onClick={() => setShowUploader(false)} />
-          <div className="uploader-content">
-            <div className="uploader-header">
-              <h3>ファイルをアップロード</h3>
-              <button
-                className="close-button"
-                onClick={() => setShowUploader(false)}
-                aria-label="閉じる"
-              >
-                <X size={24} aria-hidden="true" />
-              </button>
-            </div>
-            <FileUploader
-              acceptedFileTypes={["image/*", "video/*"]}
-              path={getUploadPath()}
-              maxFileCount={100}
-              isResumable
-              processFile={processFile}
-              onUploadSuccess={handleUploadSuccess}
-            />
-          </div>
+  const uploaderComponents = useMemo(
+    () => ({
+      DropZone: uploadStarted ? hideUploadPicker : FileUploader.DropZone,
+      FileListFooter: (props: FileListFooterProps) =>
+        uploadStarted ? null : (
+          <FileUploader.FileListFooter
+            {...props}
+            onClearAll={() => {
+              setUploadCheckError(null);
+              props.onClearAll();
+            }}
+            onUploadAll={() => void startUpload(props.remainingFilesCount, props.onUploadAll)}
+          />
+        ),
+    }),
+    [startUpload, uploadStarted],
+  );
+
+  return (
+    <div className="uploader-modal">
+      <div className="uploader-backdrop" onClick={closeUploader} />
+      <div className="uploader-content">
+        <div className="uploader-header">
+          <h3>ファイルをアップロード</h3>
+          <button
+            className="close-button"
+            onClick={closeUploader}
+            disabled={isCheckingUpload}
+            aria-label="閉じる"
+          >
+            <X size={24} aria-hidden="true" />
+          </button>
         </div>
-      )}
+        <div inert={isCheckingUpload}>
+          <FileUploader
+            acceptedFileTypes={["image/*", "video/*"]}
+            path={uploadPath}
+            maxFileCount={MAX_UPLOAD_FILES}
+            autoUpload={false}
+            isResumable
+            components={uploaderComponents}
+            processFile={processFile}
+            onUploadSuccess={onUploadComplete}
+            onUploadError={handleUploadError}
+          />
+        </div>
+        {isCheckingUpload && <p>アップロード先の件数を確認中...</p>}
+        {uploadCheckError && <ErrorMessage message={uploadCheckError} />}
+        {uploadErrors.length > 0 && (
+          <ErrorMessage message="アップロードに失敗したファイルがあります">
+            <ul>
+              {uploadErrors.map((error, index) => (
+                <li key={index}>{error}</li>
+              ))}
+            </ul>
+          </ErrorMessage>
+        )}
+      </div>
     </div>
   );
 }

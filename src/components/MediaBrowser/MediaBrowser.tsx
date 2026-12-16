@@ -1,6 +1,6 @@
 import { useState, useMemo, useCallback } from "react";
 import { useStoragePath } from "../../hooks/path";
-import { useStorageOperations, sortStorageItems } from "../../hooks/storage";
+import { useStorageOperations, sortStorageItems, type MoveProgress } from "../../hooks/storage";
 import {
   useSwipeNavigation,
   useSelection,
@@ -93,7 +93,7 @@ export function MediaBrowser({ identityId, onSignOut, onOpenSettings }: MediaBro
   } = useDeleteConfirm();
 
   const [showCreateFolder, setShowCreateFolder] = useState(false);
-  const [currentPreviewIndex, setCurrentPreviewIndex] = useState<number | null>(null);
+  const [previewKey, setPreviewKey] = useState<string | null>(null);
   // RenameDialog state with key for remount
   const [renameDialogState, setRenameDialogState] = useState<{
     target: StorageItem | null;
@@ -102,9 +102,14 @@ export function MediaBrowser({ identityId, onSignOut, onOpenSettings }: MediaBro
 
   // Filter previewable items for multi-slide mode
   const previewableItems = useMemo(
-    () => sortedItems.filter((item) => isPreviewable(item.name)),
+    () => sortedItems.filter((item) => item.type === "file" && isPreviewable(item.name)),
     [sortedItems],
   );
+
+  const currentPreviewIndex = previewableItems.findIndex((item) => item.key === previewKey);
+  if (previewKey !== null && currentPreviewIndex === -1) {
+    setPreviewKey(null);
+  }
 
   // ContextMenu state for long press
   const [contextMenuState, setContextMenuState] = useState<{
@@ -125,10 +130,7 @@ export function MediaBrowser({ identityId, onSignOut, onOpenSettings }: MediaBro
 
   const handleFileClick = (item: StorageItem) => {
     if (isPreviewable(item.name)) {
-      const index = previewableItems.findIndex((previewable) => previewable.key === item.key);
-      if (index !== -1) {
-        setCurrentPreviewIndex(index);
-      }
+      setPreviewKey(item.key);
     }
   };
 
@@ -225,12 +227,17 @@ export function MediaBrowser({ identityId, onSignOut, onOpenSettings }: MediaBro
     }
   }, [selectedItems, openMoveDialog]);
 
-  // 移動完了時の処理
-  const handleMoveComplete = useCallback(async () => {
-    closeMoveDialog();
-    await refresh();
-    exitSelectionMode();
-  }, [closeMoveDialog, refresh, exitSelectionMode]);
+  const handleMove = async (
+    items: StorageItem[],
+    destinationPath: string,
+    onProgress?: (progress: MoveProgress) => void,
+  ) => {
+    const result = await moveItems(items, destinationPath, onProgress);
+    if (result.success && isSelectionMode) {
+      exitSelectionMode();
+    }
+    return result;
+  };
 
   // MoveDialog用のrootPath
   const rootPath = `media/${identityId}/`;
@@ -267,6 +274,7 @@ export function MediaBrowser({ identityId, onSignOut, onOpenSettings }: MediaBro
         <div className="media-browser-toolbar">
           <div className="media-browser-toolbar-left">
             <FileActions
+              key={fullCurrentPath}
               currentPath={currentPath}
               identityId={identityId}
               onUploadComplete={refresh}
@@ -307,29 +315,23 @@ export function MediaBrowser({ identityId, onSignOut, onOpenSettings }: MediaBro
       <CreateFolderDialog
         isOpen={showCreateFolder}
         onClose={() => setShowCreateFolder(false)}
-        onCreate={async (name) => {
-          await createFolder(name);
-          // createFolder 内で fetchItems を呼んでいるが、React の state 更新が
-          // コミットされる前にダイアログが閉じると items が反映されない可能性がある。
-          // refresh を await することで確実に最新の状態を取得する。
-          await refresh();
-        }}
+        onCreate={createFolder}
         existingItems={items}
       />
 
       <PreviewModal
-        isOpen={currentPreviewIndex !== null}
-        onClose={() => setCurrentPreviewIndex(null)}
+        isOpen={currentPreviewIndex !== -1}
+        onClose={() => setPreviewKey(null)}
         items={previewableItems}
-        currentIndex={currentPreviewIndex ?? 0}
-        onIndexChange={setCurrentPreviewIndex}
+        currentIndex={Math.max(currentPreviewIndex, 0)}
+        onIndexChange={(index) => setPreviewKey(previewableItems[index]?.key ?? null)}
         onRename={async (item) => {
-          setCurrentPreviewIndex(null);
+          setPreviewKey(null);
           await refresh();
           setRenameDialogState((prev) => ({ target: item, key: prev.key + 1 }));
         }}
         onMove={(item) => {
-          setCurrentPreviewIndex(null);
+          setPreviewKey(null);
           openMoveDialog([item]);
         }}
       />
@@ -362,8 +364,8 @@ export function MediaBrowser({ identityId, onSignOut, onOpenSettings }: MediaBro
         currentPath={fullCurrentPath}
         rootPath={rootPath}
         identityId={identityId}
-        onClose={handleMoveComplete}
-        onMove={moveItems}
+        onClose={closeMoveDialog}
+        onMove={handleMove}
       />
 
       <ContextMenu

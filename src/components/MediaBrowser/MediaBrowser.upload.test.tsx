@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import type { FileListFooterProps } from "@aws-amplify/ui-react-storage";
 import { MediaBrowser } from "./index";
 
 // Mock Amplify modules
@@ -14,11 +15,38 @@ vi.mock("aws-amplify/auth", () => ({
   fetchAuthSession: vi.fn(),
 }));
 
+const { queueUploads } = vi.hoisted(() => ({ queueUploads: vi.fn() }));
 vi.mock("@aws-amplify/ui-react-storage", () => ({
-  FileUploader: ({ onUploadSuccess }: { onUploadSuccess: () => void }) => (
-    <div data-testid="mock-file-uploader">
-      <button onClick={onUploadSuccess}>Mock Upload</button>
-    </div>
+  FileUploader: Object.assign(
+    ({
+      components,
+      autoUpload,
+      onUploadSuccess,
+      onUploadError,
+    }: {
+      components: { FileListFooter: React.ComponentType<FileListFooterProps> };
+      autoUpload: boolean;
+      onUploadSuccess: () => void;
+      onUploadError: (message: string, file: { key: string }) => void;
+    }) => (
+      <div data-testid="mock-file-uploader">
+        <components.FileListFooter
+          displayText={{}}
+          remainingFilesCount={2}
+          onUploadAll={() => queueUploads(autoUpload)}
+          onClearAll={() => {}}
+        />
+        <button onClick={onUploadSuccess}>先頭のファイルが成功</button>
+        <button onClick={() => onUploadError("Network error", { key: "media/id/second.jpg" })}>
+          2件目のファイルが失敗
+        </button>
+      </div>
+    ),
+    {
+      FileListFooter: ({ onUploadAll }: FileListFooterProps) => (
+        <button onClick={onUploadAll}>2件をアップロード</button>
+      ),
+    },
   ),
 }));
 
@@ -98,7 +126,7 @@ describe("MediaBrowser Upload Tests", () => {
     });
   });
 
-  describe("4. Upload Flow (useStorageOperations + useUploadTracker)", () => {
+  describe("4. Upload Flow", () => {
     it("should show upload button when authenticated", async () => {
       render(<MediaBrowser identityId={mockIdentityId} onSignOut={onSignOut} />, {
         wrapper: MediaBrowserTestWrapper,
@@ -127,40 +155,55 @@ describe("MediaBrowser Upload Tests", () => {
       expect(screen.getByTestId("mock-file-uploader")).toBeInTheDocument();
     });
 
-    it("should refresh list and close modal after upload completes", async () => {
-      let listCallCount = 0;
-
-      vi.mocked(list).mockImplementation(async () => {
-        listCallCount++;
-        // @ts-expect-error - mock data structure differs from actual API type
-        return { items: mockRootItems, nextToken: undefined };
-      });
-
+    it("最初の成功後もアップロード画面を開いたままにして後続の失敗を表示する", async () => {
       render(<MediaBrowser identityId={mockIdentityId} onSignOut={onSignOut} />, {
         wrapper: MediaBrowserTestWrapper,
       });
+      await screen.findByText("folder1");
+      fireEvent.click(screen.getByRole("button", { name: "ファイルをアップロード" }));
+      fireEvent.click(screen.getByRole("button", { name: "2件をアップロード" }));
+      await waitFor(() => expect(queueUploads).toHaveBeenCalledWith(false));
 
-      await waitFor(() => {
-        expect(screen.getByText("folder1")).toBeInTheDocument();
+      const listCallsBeforeSuccess = vi.mocked(list).mock.calls.length;
+      fireEvent.click(screen.getByText("先頭のファイルが成功"));
+      await waitFor(() => expect(list).toHaveBeenCalledTimes(listCallsBeforeSuccess + 1));
+      expect(screen.getByRole("heading", { name: "ファイルをアップロード" })).toBeInTheDocument();
+
+      fireEvent.click(screen.getByText("2件目のファイルが失敗"));
+      expect(await screen.findByText(/second.jpg のアップロードに失敗/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "閉じる" }));
+      expect(
+        screen.queryByRole("heading", { name: "ファイルをアップロード" }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("最新の直下件数でアップロードを一括判定し、800件ちょうどなら送信する", async () => {
+      const basePath = `media/${mockIdentityId}/`;
+      const preflight = {
+        items: [
+          ...Array.from({ length: 797 }, (_, index) => ({ path: `${basePath}${index}.jpg` })),
+          { path: basePath },
+          { path: `${basePath}folder1/` },
+        ],
+        excludedSubpaths: [`${basePath}folder1/`, `${basePath}implicit/`],
+      };
+      render(<MediaBrowser identityId={mockIdentityId} onSignOut={onSignOut} />, {
+        wrapper: MediaBrowserTestWrapper,
       });
+      await screen.findByText("folder1");
 
-      const callCountBeforeUpload = listCallCount;
+      fireEvent.click(screen.getByRole("button", { name: "ファイルをアップロード" }));
+      const submit = screen.getByRole("button", { name: "2件をアップロード" });
+      vi.mocked(list).mockResolvedValueOnce(preflight);
+      fireEvent.click(submit);
+      expect(
+        await screen.findByText(/800件までです。フォルダを分けてください/),
+      ).toBeInTheDocument();
+      expect(queueUploads).not.toHaveBeenCalled();
 
-      // Open uploader
-      const uploadButton = screen.getByRole("button", { name: /ファイルをアップロード/ });
-      fireEvent.click(uploadButton);
-
-      // Trigger mock upload complete
-      const mockUploadButton = screen.getByText("Mock Upload");
-      fireEvent.click(mockUploadButton);
-
-      // Wait for refresh
-      await waitFor(() => {
-        expect(listCallCount).toBeGreaterThan(callCountBeforeUpload);
-      });
-
-      // Modal should be closed
-      expect(screen.queryByTestId("mock-file-uploader")).not.toBeInTheDocument();
+      vi.mocked(list).mockResolvedValueOnce({ ...preflight, items: preflight.items.slice(1) });
+      fireEvent.click(submit);
+      await waitFor(() => expect(queueUploads).toHaveBeenCalledExactlyOnceWith(false));
     });
   });
 
@@ -194,50 +237,63 @@ describe("MediaBrowser Upload Tests", () => {
       });
     });
 
-    it("should create folder and refresh list", async () => {
-      let listCallCount = 0;
-
-      vi.mocked(list).mockImplementation(async () => {
-        listCallCount++;
-        // @ts-expect-error - mock data structure differs from actual API type
-        return { items: mockRootItems, nextToken: undefined };
+    it("最新の直下件数が800件ある場合はフォルダを作成せず案内を表示する", async () => {
+      render(<MediaBrowser identityId={mockIdentityId} onSignOut={onSignOut} />, {
+        wrapper: MediaBrowserTestWrapper,
       });
+      await screen.findByText("folder1");
+
+      vi.mocked(list).mockResolvedValueOnce({
+        items: Array.from({ length: 800 }, (_, index) => ({
+          path: `media/${mockIdentityId}/${index}.jpg`,
+        })),
+      });
+      fireEvent.click(screen.getByRole("button", { name: "フォルダを作成" }));
+      fireEvent.change(await screen.findByPlaceholderText("フォルダ名"), {
+        target: { value: "newfolder" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "作成" }));
+
+      expect(
+        await screen.findByText(/800件までです。フォルダを分けてください/),
+      ).toBeInTheDocument();
+      expect(uploadData).not.toHaveBeenCalled();
+    });
+
+    it("作成完了後に一覧を更新してからダイアログを閉じる", async () => {
+      const upload = Promise.withResolvers<{ path: string }>();
+      const folderPath = `media/${mockIdentityId}/newfolder/`;
+      vi.mocked(uploadData).mockReturnValue({ result: upload.promise } as never);
 
       render(<MediaBrowser identityId={mockIdentityId} onSignOut={onSignOut} />, {
         wrapper: MediaBrowserTestWrapper,
       });
+      await screen.findByText("folder1");
+      const initialListCalls = vi.mocked(list).mock.calls.length;
+
+      fireEvent.click(screen.getByRole("button", { name: "フォルダを作成" }));
+      fireEvent.change(await screen.findByPlaceholderText("フォルダ名"), {
+        target: { value: "newfolder" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "作成" }));
 
       await waitFor(() => {
-        expect(screen.getByText("folder1")).toBeInTheDocument();
+        expect(uploadData).toHaveBeenCalledWith({ path: folderPath, data: "" });
       });
+      expect(list).toHaveBeenCalledTimes(initialListCalls + 1);
+      expect(screen.getByText("新しいフォルダを作成")).toBeInTheDocument();
 
-      const callCountBefore = listCallCount;
+      const refresh = Promise.withResolvers<{ items: typeof mockRootItems }>();
+      vi.mocked(list).mockReturnValueOnce(refresh.promise);
+      upload.resolve({ path: folderPath });
 
-      // Open dialog
-      fireEvent.click(screen.getByRole("button", { name: /フォルダを作成/ }));
+      await waitFor(() => expect(list).toHaveBeenCalledTimes(initialListCalls + 2));
+      expect(screen.getByText("新しいフォルダを作成")).toBeInTheDocument();
 
-      // Wait for modal to open
+      refresh.resolve({ items: [...mockRootItems, { ...mockRootItems[1], path: folderPath }] });
+      expect(await screen.findByText("newfolder")).toBeInTheDocument();
       await waitFor(() => {
-        expect(screen.getByPlaceholderText("フォルダ名")).toBeInTheDocument();
-      });
-
-      // Type folder name
-      const input = screen.getByPlaceholderText("フォルダ名");
-      fireEvent.change(input, { target: { value: "newfolder" } });
-
-      // Submit
-      const submitButton = screen.getByRole("button", { name: "作成" });
-      fireEvent.click(submitButton);
-
-      // Wait for refresh
-      await waitFor(() => {
-        expect(listCallCount).toBeGreaterThan(callCountBefore);
-      });
-
-      // uploadData should have been called with folder path
-      expect(uploadData).toHaveBeenCalledWith({
-        path: expect.stringMatching(/newfolder\/$/),
-        data: "",
+        expect(screen.queryByText("新しいフォルダを作成")).not.toBeInTheDocument();
       });
     });
   });

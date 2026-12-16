@@ -3,11 +3,12 @@
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
-import { uploadData } from "aws-amplify/storage";
+import { list, uploadData } from "aws-amplify/storage";
 import { TestProvider } from "../../../stores/TestProvider";
 import { useCreateFolderMutation } from "./useCreateFolderMutation";
 
 vi.mock("aws-amplify/storage", () => ({
+  list: vi.fn(),
   uploadData: vi.fn(),
 }));
 
@@ -19,6 +20,7 @@ describe("useCreateFolderMutation", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(list).mockResolvedValue({ items: [] });
   });
 
   it("should return mutation with initial state", () => {
@@ -32,7 +34,7 @@ describe("useCreateFolderMutation", () => {
   });
 
   it("should create folder and return folder path", async () => {
-    vi.mocked(uploadData).mockResolvedValue({
+    vi.mocked(uploadData).mockReturnValue({
       path: "test-path",
       result: Promise.resolve({}),
     } as never);
@@ -54,7 +56,7 @@ describe("useCreateFolderMutation", () => {
   });
 
   it("should set isPending to true during folder creation", async () => {
-    vi.mocked(uploadData).mockResolvedValue({
+    vi.mocked(uploadData).mockReturnValue({
       path: "test-path",
       result: Promise.resolve({}),
     } as never);
@@ -82,7 +84,9 @@ describe("useCreateFolderMutation", () => {
 
   it("should set isError to true when folder creation fails", async () => {
     const createError = new Error("Folder creation failed");
-    vi.mocked(uploadData).mockRejectedValue(createError);
+    vi.mocked(uploadData).mockImplementation(
+      () => ({ result: Promise.reject(createError) }) as never,
+    );
 
     const { result } = renderHook(() => useCreateFolderMutation(mockContext), {
       wrapper: TestProvider,
@@ -102,7 +106,7 @@ describe("useCreateFolderMutation", () => {
   });
 
   it("should handle folder names with special characters", async () => {
-    vi.mocked(uploadData).mockResolvedValue({
+    vi.mocked(uploadData).mockReturnValue({
       path: "test-path",
       result: Promise.resolve({}),
     } as never);

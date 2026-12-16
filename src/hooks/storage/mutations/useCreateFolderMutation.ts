@@ -3,6 +3,7 @@
  */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { uploadData } from "aws-amplify/storage";
+import { checkFolderCapacity } from "../checkFolderCapacity";
 import { queryKeys } from "../../../stores/queryKeys";
 import type { MutationContext, CreateFolderVariables } from "./types";
 
@@ -17,11 +18,13 @@ export function useCreateFolderMutation(context: MutationContext) {
     mutationFn: async (variables: CreateFolderVariables): Promise<string> => {
       const { name, basePath } = variables;
 
+      await checkFolderCapacity(basePath, 1);
+
       const folderPath = `${basePath}${name}/`;
       await uploadData({
         path: folderPath,
         data: "",
-      });
+      }).result;
 
       return folderPath;
     },

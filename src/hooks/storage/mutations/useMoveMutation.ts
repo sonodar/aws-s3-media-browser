@@ -3,6 +3,7 @@
  */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { list, copy, remove } from "aws-amplify/storage";
+import { checkFolderCapacity, FolderCapacityError } from "../checkFolderCapacity";
 import { queryKeys } from "../../../stores/queryKeys";
 import { normalizePathWithSlash, extractRelativePath } from "../../../utils/storagePathUtils";
 import { encodePathForCopy } from "../../../utils/pathUtils";
@@ -95,6 +96,13 @@ export function useMoveMutation(context: MutationContext) {
           duplicates,
           error: `移動先に同名のファイルが存在します（${duplicates.length}件）`,
         };
+      }
+
+      try {
+        await checkFolderCapacity(normalizedDestPath, items.length);
+      } catch (error) {
+        if (!(error instanceof FolderCapacityError)) throw error;
+        return { success: false, succeeded: 0, failed: items.length, error: error.message };
       }
 
       // コピー＆削除を実行

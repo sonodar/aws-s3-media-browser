@@ -3,6 +3,7 @@
  */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { uploadData } from "aws-amplify/storage";
+import { checkFolderCapacity } from "../checkFolderCapacity";
 import { queryKeys } from "../../../stores/queryKeys";
 import type { MutationContext, UploadVariables } from "./types";
 
@@ -16,6 +17,8 @@ export function useUploadMutation(context: MutationContext) {
     mutationKey: ["storage", "upload"],
     mutationFn: async (variables: UploadVariables): Promise<string[]> => {
       const { files, basePath } = variables;
+
+      await checkFolderCapacity(basePath, files.length);
 
       const uploadedKeys = files.map((file) => `${basePath}${file.name}`);
 
