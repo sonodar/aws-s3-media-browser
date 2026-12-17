@@ -3,7 +3,7 @@
 AWS Amplify Gen2 を活用した写真・動画ブラウザアプリケーション。ユーザーごとに独立したストレージ空間を提供し、メディアファイルの閲覧・管理を可能にします。
 
 ![License](https://img.shields.io/badge/license-MIT-blue.svg)
-![Node.js](https://img.shields.io/badge/node-22.22.2-green.svg)
+![Node.js](https://img.shields.io/badge/node-24.24.0-green.svg)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.x-blue.svg)
 
 ## Motivation
@@ -68,7 +68,7 @@ pnpm install --frozen-lockfile
 [cbschuld/sharp-aws-lambda-layer](https://github.com/cbschuld/sharp-aws-lambda-layer) を使用:
 
 ```bash
-# Layer zip をダウンロード (ARM64 / Node.js 22 対応)
+# Layer zip をダウンロード (ARM64 / Node.js 24 対応)
 curl -L -o sharp-layer.zip \
   https://github.com/cbschuld/sharp-aws-lambda-layer/releases/latest/download/release-arm64.zip
 
@@ -77,7 +77,7 @@ aws lambda publish-layer-version \
   --layer-name sharp \
   --description "Sharp image processing library for Lambda (arm64)" \
   --zip-file fileb://sharp-layer.zip \
-  --compatible-runtimes nodejs22.x nodejs20.x nodejs18.x \
+  --compatible-runtimes nodejs24.x nodejs22.x nodejs20.x nodejs18.x \
   --compatible-architectures arm64 \
   --region ap-northeast-1
 
@@ -115,7 +115,7 @@ aws lambda publish-layer-version \
   --layer-name ffmpeg \
   --description "FFmpeg static binary for Lambda (arm64)" \
   --zip-file fileb://ffmpeg-layer.zip \
-  --compatible-runtimes nodejs22.x nodejs20.x nodejs18.x \
+  --compatible-runtimes nodejs24.x nodejs22.x nodejs20.x nodejs18.x \
   --compatible-architectures arm64 \
   --region ap-northeast-1
 
