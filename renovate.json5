@@ -17,7 +17,7 @@
   prHourlyLimit: 5, // 時間あたり最大5件
   prConcurrentLimit: 10, // 同時オープン最大10件
 
-  // 対象マネージャー: npmとGitHub Actions
+  // 対象マネージャー: pnpm（npmマネージャーがpnpm-lock.yamlを扱う）とGitHub Actions
   enabledManagers: ["npm", "github-actions"],
 
   // サプライチェーン攻撃対策: 新規リリースから7日間の猶予期間を設ける

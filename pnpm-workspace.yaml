@@ -1,0 +1,28 @@
+# Gen 2 のバンドルでも npm に近い node_modules の配置を使う
+nodeLinker: hoisted
+
+# jotai-devtools と code-highlight もアプリと同じ Mantine を参照する
+catalog:
+  "@mantine/core": "^9.0.0"
+  "@mantine/hooks": "^9.0.0"
+overrides:
+  "jotai-devtools>@mantine/core": "catalog:"
+  "jotai-devtools>@mantine/hooks": "catalog:"
+  "@mantine/code-highlight>@mantine/core": "catalog:"
+  "@mantine/code-highlight>@mantine/hooks": "catalog:"
+
+# フォーム生成の React peer を npm ロックと同じ 18 系で満たす
+packageExtensions:
+  "@aws-amplify/form-generator@1.2.8":
+    dependencies:
+      react: 18.3.1
+      react-dom: 18.3.1
+
+# npm 時代と同様に依存パッケージのビルドスクリプトは実行しない
+allowBuilds:
+  "@aws-amplify/hosting": false
+  "@parcel/watcher": false
+  core-js: false
+  esbuild: false
+  fsevents: false
+  sharp: false
