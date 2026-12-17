@@ -45,7 +45,7 @@ if (FFMPEG_LAYER_ARN) {
 export const thumbnailFunction = defineFunction({
   name: "thumbnail",
   entry: "./handler.ts",
-  runtime: 22,
+  runtime: 24,
   timeoutSeconds: 300,
   memoryMB: 2048,
   ephemeralStorageSizeMB: TMP_STORAGE_MB,
