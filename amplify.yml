@@ -3,24 +3,31 @@ backend:
   phases:
     build:
       commands:
-        - npm ci --cache .npm --prefer-offline
+        # CI と同じ Node.js を選び、依存パッケージの Node.js 要件を満たす
+        - nvm install "$(awk '$1 == "node" {print $2}' .tool-versions)"
+        # Amplify イメージにない pnpm を導入する。正確なバージョンは packageManager に従う
+        - npm install -g pnpm@12
+        - pnpm install --frozen-lockfile --store-dir .pnpm-store
         # main ブランチと staging ブランチのみバックエンドをデプロイ
         # それ以外のブランチは staging のバックエンドを共有
         - |
           if [ "$AWS_BRANCH" = "main" ] || [ "$AWS_BRANCH" = "staging" ]; then
-            npx ampx pipeline-deploy --branch $AWS_BRANCH --app-id $AWS_APP_ID
+            pnpm exec ampx pipeline-deploy --branch $AWS_BRANCH --app-id $AWS_APP_ID
           else
-            npx ampx generate outputs --branch staging --app-id $AWS_APP_ID
+            pnpm exec ampx generate outputs --branch staging --app-id $AWS_APP_ID
           fi
 frontend:
   phases:
+    preBuild:
+      commands:
+        - nvm use "$(awk '$1 == "node" {print $2}' .tool-versions)"
     build:
       commands:
-        - npm run build
+        - pnpm run build
   artifacts:
     baseDirectory: dist
     files:
       - "**/*"
   cache:
     paths:
-      - .npm/**/*
+      - .pnpm-store/**/*

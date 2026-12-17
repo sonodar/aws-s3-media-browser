@@ -12,7 +12,7 @@ WebAuthn（パスキー）によるパスワードレス認証をサポート。
 - **Language**: TypeScript 5.x (strict mode)
 - **Framework**: React 19 + Vite
 - **Backend**: AWS Amplify Gen2
-- **Runtime**: Node.js 20+
+- **Runtime**: Node.js（`.tool-versions` のバージョン）
 
 ## Key Libraries
 
@@ -39,7 +39,7 @@ WebAuthn（パスキー）によるパスワードレス認証をサポート。
 - Vite によるビルド検証
 - コンポーネント単位のテスト（Vitest + Testing Library）
 - OxLint + OxFmt によるコード品質チェック
-- husky + lint-staged でコミット時の自動 lint/format
+- husky + lint-staged でコミット時の自動 lint/format（`pnpm run hooks:install` で有効化）
 
 ### Testing
 
@@ -51,16 +51,17 @@ WebAuthn（パスキー）によるパスワードレス認証をサポート。
 
 ### Required Tools
 
-- Node.js 20+
-- npm
+- Node.js（`.tool-versions` のバージョン）
+- pnpm（`package.json` の `packageManager` に指定）
 - AWS CLI（デプロイ用）
 
 ### Common Commands
 
 ```bash
-# Dev: npm run dev
-# Build: npm run build
-# Test: npm run test
+pnpm install --frozen-lockfile
+pnpm run dev
+pnpm run build
+pnpm run test
 ```
 
 ## Key Technical Decisions

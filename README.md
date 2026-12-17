@@ -3,7 +3,7 @@
 AWS Amplify Gen2 を活用した写真・動画ブラウザアプリケーション。ユーザーごとに独立したストレージ空間を提供し、メディアファイルの閲覧・管理を可能にします。
 
 ![License](https://img.shields.io/badge/license-MIT-blue.svg)
-![Node.js](https://img.shields.io/badge/node-%3E%3D20-green.svg)
+![Node.js](https://img.shields.io/badge/node-22.22.2-green.svg)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.x-blue.svg)
 
 ## Motivation
@@ -36,8 +36,8 @@ Google Photo や iCloud のようなクラウドストレージは便利です�
 
 ## Prerequisites
 
-- Node.js 20+
-- npm
+- Node.js（`.tool-versions` のバージョン）
+- pnpm（`package.json` の `packageManager` に指定）
 - AWS CLI（デプロイ・Layer 作成用）
 - AWS アカウント
 
@@ -53,8 +53,10 @@ cd aws-s3-media-browser
 ### 2. Install dependencies
 
 ```bash
-npm install
+pnpm install --frozen-lockfile
 ```
+
+コミット時の lint と整形を有効にする場合は、`pnpm run hooks:install` を実行します。
 
 ### 3. Deploy Lambda Layers
 
@@ -138,26 +140,26 @@ export FFMPEG_LAYER_ARN=arn:aws:lambda:ap-northeast-1:YOUR_ACCOUNT:layer:ffmpeg:
 ### 5. Start Amplify sandbox
 
 ```bash
-npx ampx sandbox
+pnpm exec ampx sandbox
 ```
 
 ### 6. Start development server
 
 ```bash
-npm run dev
+pnpm run dev
 ```
 
 アプリケーションは http://localhost:5173 で起動します。
 
 ## Available Scripts
 
-| Command              | Description          |
-| -------------------- | -------------------- |
-| `npm run dev`        | 開発サーバー起動     |
-| `npm run build`      | プロダクションビルド |
-| `npm run preview`    | ビルドプレビュー     |
-| `npm run test`       | テスト実行           |
-| `npm run test:watch` | テストウォッチモード |
+| Command               | Description          |
+| --------------------- | -------------------- |
+| `pnpm run dev`        | 開発サーバー起動     |
+| `pnpm run build`      | プロダクションビルド |
+| `pnpm run preview`    | ビルドプレビュー     |
+| `pnpm run test`       | テスト実行           |
+| `pnpm run test:watch` | テストウォッチモード |
 
 ## Project Structure
 
@@ -217,7 +219,7 @@ npm run dev
 ### Manual Deployment
 
 ```bash
-npx ampx pipeline-deploy --branch main --app-id YOUR_APP_ID
+pnpm exec ampx pipeline-deploy --branch main --app-id YOUR_APP_ID
 ```
 
 ## Contributing

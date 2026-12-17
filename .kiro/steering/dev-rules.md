@@ -30,8 +30,8 @@
 ## 実装ルール（必須）
 
 - サブタスクでテストを実装する前に、必ず前回実装したテストの内容を参考にすること
-- サブタスク完了時は必ず `npm run check` を行うこと（npm run check: typecheck, lint, test の並列実行）
-- タスク（サブタスクではなくタスク）完了時は必ず `npm run check-all` を行うこと (check-all: check + format + build)
+- サブタスク完了時は必ず `pnpm run check` を行うこと（pnpm run check: typecheck, lint, test の並列実行）
+- タスク（サブタスクではなくタスク）完了時は必ず `pnpm run check-all` を行うこと (check-all: check + format + build)
 - 各タスク完了後は必ずユーザーに報告し、次のタスクに進む前に明示的な指示を待つこと
 - 差分確認のため、ユーザーの許可なく次のタスクを自動的に開始しないこと
 - タスク完了時は変更点のサマリーを提示すること
@@ -44,7 +44,7 @@
 ### 使用ルール
 
 1. **作業開始時**: tasks.md のサブタスクを TodoWrite に登録
-2. **検証を独立項目に**: 各サブタスクの後に `npm run check` を独立した todo として追加
+2. **検証を独立項目に**: 各サブタスクの後に `pnpm run check` を独立した todo として追加
 3. **リアルタイム更新**: 完了したら即座に `completed` に更新（バッチ更新禁止）
 4. **セッション継続時**: 前回の todo 状態を確認し、必要に応じて再登録
 
@@ -52,25 +52,25 @@
 
 ```
 - [ ] Task 2.1: identityIdAtom の実装
-- [ ] npm run check（Task 2.1）  ← 検証を独立項目に
+- [ ] pnpm run check（Task 2.1）  ← 検証を独立項目に
 - [ ] Task 2.2: useIdentityId の置き換え
-- [ ] npm run check（Task 2.2）
-- [ ] npm run check-all（Task 2 完了時）  ← タスク完了時は check-all
+- [ ] pnpm run check（Task 2.2）
+- [ ] pnpm run check-all（Task 2 完了時）  ← タスク完了時は check-all
 ```
 
 ## 検証コマンド（必須）
 
-実装時は以下のコマンドで検証すること。`npm run test` 単体での確認は不十分（TypeScript エラーを検出しない）。
+実装時は以下のコマンドで検証すること。`pnpm run test` 単体での確認は不十分（TypeScript エラーを検出しない）。
 
-| タイミング       | コマンド            | 内容                         |
-| ---------------- | ------------------- | ---------------------------- |
-| サブタスク完了時 | `npm run check`     | typecheck + lint + test 並列 |
-| タスク完了時     | `npm run check-all` | check + format + build       |
+| タイミング       | コマンド             | 内容                         |
+| ---------------- | -------------------- | ---------------------------- |
+| サブタスク完了時 | `pnpm run check`     | typecheck + lint + test 並列 |
+| タスク完了時     | `pnpm run check-all` | check + format + build       |
 
 ### 理由
 
-- `npm run test`（vitest）は esbuild でトランスパイルするため、TypeScript の型エラーを検出しない
-- `npm run check` は `tsc --noEmit` を含むため、型エラーを確実に検出する
+- `pnpm run test`（vitest）は esbuild でトランスパイルするため、TypeScript の型エラーを検出しない
+- `pnpm run check` は `tsc --noEmit` を含むため、型エラーを確実に検出する
 
 ## セッション継続時の注意
 
@@ -78,7 +78,7 @@
 
 1. dev-rules.md の「実装ルール」セクションを再読
 2. 上記の検証コマンドを確実に実行
-3. 前回セッションで `npm run test` のみ実行していた場合でも、`npm run check` に切り替える
+3. 前回セッションで `pnpm run test` のみ実行していた場合でも、`pnpm run check` に切り替える
 
 ---
 

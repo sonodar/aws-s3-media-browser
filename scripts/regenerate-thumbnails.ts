@@ -22,7 +22,7 @@ import { isVideoFile } from "../amplify/functions/thumbnail/utils";
  * about that changed.
  *
  * ```
- * npx tsx scripts/regenerate-thumbnails.ts [--bucket=...] [--function=...] [--dry-run]
+ * pnpm run regenerate-thumbnails [--bucket=...] [--function=...] [--dry-run]
  * ```
  */
 

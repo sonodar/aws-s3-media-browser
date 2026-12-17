@@ -10,17 +10,19 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v6.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: ".tool-versions"
-          cache: "npm"
+          cache: "pnpm"
 
-      - run: npm ci
+      - run: pnpm install --frozen-lockfile
 
       # TODO: AWS クレデンシャル設定後、以下のスタブ生成を削除し、
-      #       npx ampx generate outputs --app-id ${{ secrets.AMPLIFY_APP_ID }} --branch main
+      #       pnpm exec ampx generate outputs --app-id ${{ secrets.AMPLIFY_APP_ID }} --branch main
       #       に置き換える。参考: https://docs.amplify.aws/react/deploy-and-host/fullstack-branching/custom-pipelines/
       - name: Generate amplify_outputs.json stub for CI
         run: |
@@ -55,4 +57,4 @@ jobs:
           }
           EOF
 
-      - run: npm run check-all
+      - run: pnpm run check-all
